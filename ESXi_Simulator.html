@@ -1,0 +1,220 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ESXi practice simulator</title><style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 "Segoe UI",Arial,sans-serif;color:#1c2733;background:#eef2f5}
+header{background:#0b3d5c;color:#fff;padding:12px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}h1{font-size:19px;margin:0;flex:1 1 220px}
+button,select,input{font:inherit}button{cursor:pointer;border:1px solid #8aa0b0;background:#fff;color:#12394f;border-radius:4px;padding:6px 12px}button:hover{background:#e3edf3}button.p{background:#0b6396;color:#fff;border-color:#0b6396}button.p:hover{background:#084d75}
+:focus-visible{outline:3px solid #f0a92b;outline-offset:1px}
+.wrap{display:grid;grid-template-columns:310px minmax(0,1fr);gap:16px;padding:16px;max-width:1300px;margin:auto}
+aside,.pane{background:#fff;border:1px solid #cbd6de;border-radius:6px}aside{padding:14px;align-self:start}h2{font-size:17px;margin:0 0 8px}h3{font-size:15px;margin:16px 0 6px}
+#ms{list-style:none;margin:0;padding:0}#ms li{border-top:1px solid #e1e8ed;padding:8px 0}#ms .d{color:#17683a}#ms b{display:block}#ms small{color:#4c5d69}.hint{font-size:13px;background:#fff6df;padding:6px 8px;margin-top:5px}
+#ms button{padding:1px 7px;font-size:12px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}.tabs button[aria-selected=true]{background:#0b3d5c;color:#fff}
+.pane{min-height:500px;overflow:hidden}.in{padding:16px}
+#dc{font:15px/1.5 Consolas,monospace;background:#5a5a5a;color:#fff;min-height:500px;display:flex;flex-direction:column}#dc .top{padding:20px;flex:1}#dc .bot{background:#f0bd2f;color:#1c1c1c;padding:16px 20px}#dc .keys{background:#f0bd2f;color:#1c1c1c;padding:8px 20px;border-top:1px solid #a27b10;display:flex;gap:8px;flex-wrap:wrap}#dc .it{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;padding:4px 8px;border-radius:0}#dc .it.s{background:#f0bd2f;color:#1c1c1c}#dc input,#dc select{background:#333;color:#fff;border:1px solid #bbb;padding:4px 7px;width:230px;max-width:100%}
+label.f{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;align-items:center;margin:8px 0}dialog input,dialog select{padding:6px;border:1px solid #8aa0b0;border-radius:3px;max-width:100%}
+.hc{display:grid;grid-template-columns:170px minmax(0,1fr);min-height:500px}.hc nav{background:#f3f6f8;border-right:1px solid #cbd6de;padding:8px}.hc nav button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px}.hc nav button.s{background:#d5e6f0;font-weight:600}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #dbe3e8;padding:7px;text-align:left}th{background:#f3f6f8}
+#sh{background:#111b22;color:#d9e6ee;font:14px/1.5 Consolas,monospace;min-height:500px;padding:14px;display:flex;flex-direction:column}#out{white-space:pre-wrap;overflow-wrap:anywhere;flex:1;max-height:440px;overflow:auto}#sh form{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#cmd{flex:1 1 200px;min-width:0;background:#1d2b35;color:#fff;border:1px solid #58707f;padding:6px;font-family:inherit}
+#msg{min-height:24px;margin:0 0 8px;font-weight:600}.bad{color:#a12222}.ok{color:#17683a}dialog{border:1px solid #8aa0b0;border-radius:6px;width:min(520px,94vw);padding:18px}.opt{display:block;width:100%;text-align:left;margin:7px 0}.opt:disabled{color:#1c2733}.opt.g{background:#d9f0e1;border-color:#17683a}.opt.r{background:#f8dede;border-color:#a12222}
+@media(max-width:820px){.wrap{grid-template-columns:minmax(0,1fr);padding:10px}.hc{grid-template-columns:minmax(0,1fr)}.hc nav{display:flex;flex-wrap:wrap}.hc nav button{width:auto}label.f{grid-template-columns:minmax(0,1fr);gap:2px}main{order:-1}}
+</style></head><body>
+<header><h1>ESXi practice simulator</h1><span id="tm"></span><button id="ex">Start exam mode (60 min)</button><button id="rs">Reset lab</button></header>
+<div class="wrap"><aside><h2>Exercises <span id="pc"></span></h2><ul id="ms"></ul><p><small>Training tool only: simplified, not made by VMware, and not connected to a real server.</small></p></aside>
+<main><div class="tabs" role="tablist" id="tabs"></div><p id="msg" role="status"></p><div class="pane" id="pane"></div></main></div><dialog id="dlg"></dialog>
+<script>
+const $=q=>document.querySelector(q),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const KEY='esxi-sim-1',WELCOME='Welcome to the simulated ESXi Shell. Type "help".\n';
+const fresh=()=>({mode:'dhcp',ip:'192.168.10.128',mask:'255.255.255.0',gw:'192.168.10.2',dns:'',host:'localhost',tested:false,ssh:false,maint:false,
+ds:[{n:'datastore1',cap:20,iso:[]}],vs:[{n:'vSwitch0',up:['vmnic0']}],pg:[{n:'Management Network',v:'vSwitch0',l:0},{n:'VM Network',v:'vSwitch0',l:0}],vm:[],users:[],cli:false,next:1});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){S=fresh()}
+let tab='dcui',hv='host',exam=null,hints={},dc={s:'home',i:0,t:null},log=WELCOME,hist=[],hi=0;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const vm0=()=>S.vm.find(v=>v.n==='VM-TEST'),pg=n=>S.pg.find(p=>p.n===n),sw=n=>S.vs.find(v=>v.n===n),ds=n=>S.ds.find(d=>d.n===n);
+/* [title, goal, check, hint] */
+const M=[
+['Set a static IP','192.168.10.11 / 255.255.255.0, gateway 192.168.10.2',()=>S.mode==='static'&&S.ip==='192.168.10.11'&&S.mask==='255.255.255.0'&&S.gw==='192.168.10.2','Local console: F2, log in, Configure Management Network, IPv4 Configuration. Then Esc and Y.'],
+['Set DNS and host name','DNS 192.168.10.2, host name esxi01',()=>S.dns==='192.168.10.2'&&S.host.split('.')[0]==='esxi01','Local console: Configure Management Network, DNS Configuration. Then Esc and Y.'],
+['Test the management network','Run the built-in test',()=>S.tested,'Local console: F2, Test Management Network. Set the IP and DNS first.'],
+['Create a datastore','DS-LAB, VMFS 6',()=>!!ds('DS-LAB'),'Web interface: Storage, New datastore.'],
+['Upload an ISO','alpine.iso into DS-LAB',()=>!!ds('DS-LAB')?.iso.includes('alpine.iso'),'Web interface: Storage, Upload ISO.'],
+['Create a virtual switch','vSwitch1 with uplink vmnic1',()=>!!sw('vSwitch1')?.up.includes('vmnic1'),'Web interface: Networking, Add standard virtual switch.'],
+['Create a port group','VM-LAN on vSwitch1, VLAN 0',()=>pg('VM-LAN')?.v==='vSwitch1'&&pg('VM-LAN').l===0,'Web interface: Networking, Add port group.'],
+['Create a VM','VM-TEST on DS-LAB, thin disk, VM-LAN, alpine.iso',()=>{const v=vm0();return !!v&&v.ds==='DS-LAB'&&v.disk==='Thin'&&v.net==='VM-LAN'&&v.iso==='alpine.iso'},'Web interface: Virtual Machines, Create / Register VM.'],
+['Install the guest OS','Power on, install the OS, then VMware Tools',()=>!!vm0()?.tools,'On the VM, use Power on, Install OS, then Install VMware Tools.'],
+['Use a snapshot','Take before-change, create a file, restore',()=>!!vm0()?.restored,'Take the snapshot, create the test file, then Restore. The file must disappear.'],
+['Create a limited user','operator1 with the Read-only role',()=>S.users.some(u=>u.n==='operator1'&&u.r==='Read-only'),'Web interface: Security & users, Add user.'],
+['Use the command line','Create port group PROD on vSwitch1 with VLAN 20',()=>S.cli&&pg('PROD')?.v==='vSwitch1'&&pg('PROD').l===20,'Enable SSH in the web interface under Host. Use esxcli network vswitch standard portgroup add, then portgroup set.']];
+function missions(){$('#pc').textContent=M.filter(m=>m[2]()).length+'/'+M.length;
+$('#ms').innerHTML=M.map((m,i)=>{const d=m[2]();return `<li class="${d?'d':''}"><b>${d?'✓ Done: ':i+1+'. '}${m[0]}</b><small>${m[1]}</small>${!d&&!exam?` <button data-h="${i}">${hints[i]?'Hide hint':'Hint'}</button>`:''}${hints[i]&&!d&&!exam?`<div class="hint">${esc(m[3])}</div>`:''}</li>`}).join('')}
+$('#ms').onclick=e=>{const h=e.target.dataset.h;if(h!=null){hints[h]=!hints[h];missions()}};
+function msg(t,ok){$('#msg').textContent=t||'';$('#msg').className=ok?'ok':'bad'}
+const ipOk=s=>/^(\d{1,3})(\.\d{1,3}){3}$/.test(s)&&s.split('.').every(x=>+x<256);
+const maskOk=s=>ipOk(s)&&/^1+0+$/.test(s.split('.').map(x=>(+x).toString(2).padStart(8,'0')).join(''));
+const T=[['dcui','Local console'],['web','Web interface'],['ssh','Command line'],['quiz','Quiz (français)']];
+function draw(){save();missions();$('#tabs').innerHTML=T.map(t=>`<button role="tab" aria-selected="${t[0]===tab}" data-t="${t[0]}">${t[1]}</button>`).join('');({dcui:drawDc,web:drawWeb,ssh:drawSh,quiz:drawQ})[tab]()}
+$('#tabs').onclick=e=>{if(e.target.dataset.t){tab=e.target.dataset.t;msg('');draw()}};
+
+/* Local console */
+const dkey=(k,l)=>`<button data-k="${k}">${l}</button>`;
+function drawDc(){let t='',b='',k='';const s=dc.s,d=dc.t||S,okc=dkey('Enter','Enter OK')+dkey('Escape','Esc Cancel');
+const list=a=>a.map((x,i)=>`<button class="it ${i===dc.i?'s':''}" data-i="${i}">${x}</button>`).join('');
+if(s==='home'){t='<p>VMware ESXi 8 (simulation)</p><p>4 vCPUs, 8 GiB memory</p>';b=`To manage this host, go to:<br><b>https://${esc(S.ip)}/ui</b> (${S.mode==='static'?'STATIC':'DHCP'})<br>Host name: ${esc(S.host)}`;k=dkey('F2','F2 Customize System')}
+if(s==='login'){t='<p>Authentication required</p><label class="f">Login name<input id="u" value="root" autocomplete="off"></label><label class="f">Password<input id="p" type="password" autocomplete="new-password"></label><p>Training password: <b>Esxi-Lab1!</b> (do not type a real password)</p>';k=okc}
+if(s==='menu'){t='<p>System Customization</p>'+list(['Configure Management Network','Test Management Network']);k=dkey('Enter','Enter Select')+dkey('Escape','Esc Log out')}
+if(s==='net'){t='<p>Configure Management Network</p>'+list(['IPv4 Configuration','DNS Configuration']);k=dkey('Enter','Enter Change')+dkey('Escape','Esc Exit')}
+if(s==='ip'){t=`<p>IPv4 Configuration</p><label class="f">Mode<select id="mo"><option value="dhcp">Dynamic (DHCP)</option><option value="static" ${d.mode==='static'?'selected':''}>Static</option></select></label><label class="f">IPv4 address<input id="ia" value="${esc(d.ip)}"></label><label class="f">Subnet mask<input id="im" value="${esc(d.mask)}"></label><label class="f">Default gateway<input id="ig" value="${esc(d.gw)}"></label>`;k=okc}
+if(s==='dns'){t=`<p>DNS Configuration</p><label class="f">Primary DNS<input id="dn" value="${esc(d.dns)}"></label><label class="f">Host name<input id="hn" value="${esc(d.host)}"></label>`;k=okc}
+if(s==='confirm'){t='<p>You have made changes to the management network.</p><p>Apply changes and restart the management network?</p>';k=dkey('y','Y Yes')+dkey('n','N No')+dkey('Escape','Esc Cancel')}
+if(s==='test'){const g=S.mode==='static',r=S.dns==='192.168.10.2';t=`<p>Testing management network</p><p>Pinging gateway ${esc(S.gw)} ... ${g?'OK':'FAILED: set a static IP first'}</p><p>Pinging DNS ${esc(S.dns||'(not set)')} ... ${r?'OK':'FAILED'}</p><p>Resolving ${esc(S.host)} ... ${r?'OK':'FAILED'}</p>`;k=dkey('Enter','Enter OK')}
+$('#pane').innerHTML=`<div id="dc" tabindex="0" aria-label="ESXi local console"><div class="top">${t}</div>${b?`<div class="bot">${b}</div>`:''}<div class="keys">${k}</div></div>`;
+($('#dc input[type=password]')||$('#dc select')||$('#dc input')||$('#dc')).focus({preventScroll:true})}
+function dk(k){const s=dc.s,go=x=>{dc.s=x;dc.i=0;drawDc()};msg('');
+if(s==='home'){if(k==='F2')go('login')}
+else if(s==='login'){if(k==='Escape')go('home');if(k==='Enter'){if($('#u').value==='root'&&$('#p').value==='Esxi-Lab1!')go('menu');else msg('Wrong login. Use root and the training password shown.')}}
+else if(s==='menu'||s==='net'){
+ if(k==='ArrowDown'||k==='ArrowUp'){dc.i=1-dc.i;drawDc()}
+ if(k==='Enter'&&s==='menu'){if(dc.i===0){dc.t=null;go('net')}else{if(S.mode==='static'&&S.dns==='192.168.10.2')S.tested=true;go('test');save();missions()}}
+ else if(k==='Enter'){dc.t=dc.t||{mode:S.mode,ip:S.ip,mask:S.mask,gw:S.gw,dns:S.dns,host:S.host};go(dc.i?'dns':'ip')}
+ if(k==='Escape'){if(s==='menu')go('home');else if(dc.t&&dc.t.ch)go('confirm');else{dc.t=null;go('menu')}}}
+else if(s==='ip'||s==='dns'){if(k==='Escape')go('net');if(k==='Enter'){const t=dc.t;
+ if(s==='ip'){const a=$('#ia').value.trim(),m=$('#im').value.trim(),g=$('#ig').value.trim(),mo=$('#mo').value;
+  if(mo==='dhcp')Object.assign(t,{mode:'dhcp',ip:'192.168.10.128',mask:'255.255.255.0',gw:'192.168.10.2'});
+  else{if(!ipOk(a)||!maskOk(m)||!ipOk(g))return msg('Check the IP address, mask and gateway.');const nt=x=>x.split('.').map((o,i)=>+o&+m.split('.')[i]).join('.');if(nt(a)!==nt(g))return msg('The gateway must be in the same subnet as the host.');Object.assign(t,{mode:mo,ip:a,mask:m,gw:g})}}
+ else{const a=$('#dn').value.trim(),h=$('#hn').value.trim();if(!ipOk(a)||!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i.test(h))return msg('Check the DNS address and host name.');t.dns=a;t.host=h}
+ t.ch=true;go('net');msg('Not applied yet. Press Esc, then Y.')}}
+else if(s==='confirm'){if(k==='y'){const t=dc.t;delete t.ch;Object.assign(S,t);S.tested=false;dc.t=null;go('menu');msg('Management network restarted with the new settings.',1);save();missions()}
+ if(k==='n'){dc.t=null;go('menu');msg('Changes cancelled.')}if(k==='Escape')go('net')}
+else if(s==='test'&&(k==='Enter'||k==='Escape'))go('menu')}
+document.addEventListener('keydown',e=>{if(tab!=='dcui'||$('#dlg').open||e.ctrlKey||e.altKey||e.metaKey)return;if(e.key!=='F2'&&e.target!==document.body&&!e.target.closest('#dc'))return;const typing=/INPUT|SELECT/.test(e.target.tagName),k=e.key.length===1?e.key.toLowerCase():e.key;if(k==='Enter'&&e.target.dataset.k)return;if(['F2','Enter','Escape'].includes(k)||(!typing&&['ArrowUp','ArrowDown','y','n'].includes(k))){e.preventDefault();dk(k)}});
+$('#pane').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+if(tab==='dcui'){if(b.dataset.k)dk(b.dataset.k);else if(b.dataset.i!=null){dc.i=+b.dataset.i;dk('Enter')}}
+else if(tab==='web'){if(b.dataset.v){hv=b.dataset.v;msg('');drawWeb()}else if(b.dataset.a)act(b.dataset.a,b.dataset.x)}
+else if(tab==='quiz')qclick(b)});
+
+/* Web interface */
+const tb=(h,r)=>`<div class="sc"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.map(q=>`<tr>${q.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const ab=(a,l,x,p)=>`<button ${p?'class="p"':''} data-a="${a}" ${x!=null?`data-x="${esc(x)}"`:''}>${l}</button>`;
+function drawWeb(){if(S.mode!=='static'){$('#pane').innerHTML='<div class="in"><h2>Set the management IP first</h2><p>In this lab, the web interface opens after you set a static IP. Open <b>Local console</b> and complete exercise 1.</p></div>';return}
+const N=[['host','Host'],['vm','Virtual Machines'],['st','Storage'],['nw','Networking'],['us','Security &amp; users']];let c='';
+if(hv==='host')c=`<h2>${esc(S.host)}</h2><div class="bar">${ab('ssh',S.ssh?'Disable SSH':'Enable SSH')}${ab('mm',S.maint?'Exit maintenance mode':'Enter maintenance mode')}</div>`+tb(['Property','Value'],[['Address','https://'+esc(S.ip)+'/ui'],['Version','ESXi 8 (simulation)'],['State',S.maint?'Maintenance mode':'Normal'],['SSH',S.ssh?'Enabled':'Disabled'],['Physical NICs','vmnic0, vmnic1']]);
+if(hv==='st')c=`<h2>Storage</h2><div class="bar">${ab('ds','New datastore',null,1)}${ab('iso','Upload ISO')}</div>`+tb(['Datastore','Type','Capacity','ISO files'],S.ds.map(d=>[esc(d.n),'VMFS 6',d.cap+' GB',esc(d.iso.join(', ')||'None')]));
+if(hv==='nw')c=`<h2>Networking</h2><div class="bar">${ab('vs','Add standard virtual switch',null,1)}${ab('pg','Add port group')}</div><h3>Virtual switches</h3>`+tb(['Name','Uplinks'],S.vs.map(v=>[esc(v.n),esc(v.up.join(', ')||'None (internal only)')]))+'<h3>Port groups</h3>'+tb(['Name','Virtual switch','VLAN ID'],S.pg.map(p=>[esc(p.n),esc(p.v),p.l]));
+if(hv==='us')c=`<h2>Security &amp; users</h2><div class="bar">${ab('us','Add user',null,1)}</div>`+tb(['User','Role'],[['root','Administrator'],...S.users.map(u=>[esc(u.n),esc(u.r)])]);
+if(hv==='vm')c=`<h2>Virtual Machines</h2><div class="bar">${ab('vm','Create / Register VM',null,1)}</div>`+(S.vm.map(v=>`<h3>${esc(v.n)} (${v.on?'running':'powered off'})</h3><p>${v.cpu} vCPU, ${v.ram} MB RAM, ${v.size} GB disk (${v.disk}) on ${esc(v.ds)}, network ${esc(v.net)}, ISO ${esc(v.iso||'none')}<br>Guest: ${v.os?'OS installed':'no OS'}${v.tools?', VMware Tools installed':''}${v.file?', test file present':''}. Snapshot: ${v.snap?esc(v.snap.n):'none'}</p><div class="bar">${ab('pw',v.on?'Power off':'Power on',v.id,1)}${ab('os','Install OS',v.id)}${ab('tl','Install VMware Tools',v.id)}${ab('sn','Take snapshot',v.id)}${ab('fl','Create test file',v.id)}${ab('re','Restore snapshot',v.id)}${ab('sd','Delete snapshot',v.id)}${ab('rm','Delete VM',v.id)}</div>`).join('')||'<p>No virtual machines yet.</p>');
+$('#pane').innerHTML=`<div class="hc"><nav>${N.map(n=>`<button class="${hv===n[0]?'s':''}" data-v="${n[0]}">${n[1]}</button>`).join('')}</nav><div class="in">${c}</div></div>`}
+function form(title,fs,cb){const d=$('#dlg');d.innerHTML=`<form><h2>${title}</h2>${fs.map(f=>`<label class="f">${f[1]}${Array.isArray(f[2])?`<select name="${f[0]}">${f[2].map(o=>`<option>${esc(o)}</option>`).join('')}</select>`:`<input name="${f[0]}" value="${esc(f[2])}" autocomplete="off">`}</label>`).join('')}<p class="bad" id="fe" role="alert"></p><div class="bar"><button class="p">Finish</button><button type="button" id="fc">Cancel</button></div></form>`;d.showModal();$('#fc').onclick=()=>d.close();
+d.querySelector('form').onsubmit=e=>{e.preventDefault();const o=Object.fromEntries(new FormData(e.target));for(const k in o)o[k]=o[k].trim();const er=cb(o);if(er)$('#fe').textContent=er;else{d.close();draw();msg('Completed successfully.',1)}}}
+const vlan=x=>/^\d+$/.test(x)&&+x<=4095,freeNic=()=>['vmnic0','vmnic1'].filter(n=>!S.vs.some(v=>v.up.includes(n)));
+function act(a,x){msg('');const v=S.vm.find(q=>q.id==x),done=t=>{draw();msg(t,1)};
+if(a==='ssh'){S.ssh=!S.ssh;return done(S.ssh?'SSH enabled. On a real host, disable it when you finish.':'SSH disabled.')}
+if(a==='mm'){if(!S.maint&&S.vm.some(q=>q.on))return msg('Power off the running VMs first.');S.maint=!S.maint;return done(S.maint?'Host is in maintenance mode.':'Host left maintenance mode.')}
+if(a==='ds'){if(S.ds.length>1)return msg('No empty disk is left in this lab.');return form('New VMFS datastore',[['n','Name',''],['d','Disk',['Local disk 2 (40 GB, empty)']],['f','File system',['VMFS 6','VMFS 5']]],o=>{if(!o.n)return'Enter a name.';if(ds(o.n))return'This name already exists.';if(o.f!=='VMFS 6')return'Use VMFS 6 for this exercise.';S.ds.push({n:o.n,cap:40,iso:[]})})}
+if(a==='iso')return form('Upload ISO',[['d','Datastore',S.ds.map(d=>d.n)],['f','File',['alpine.iso']]],o=>{if(ds(o.d).iso.includes(o.f))return'This file is already there.';ds(o.d).iso.push(o.f)});
+if(a==='vs')return form('Add standard virtual switch',[['n','Name',''],['u','Uplink',[...freeNic(),'None']]],o=>{if(!o.n)return'Enter a name.';if(sw(o.n))return'This name already exists.';S.vs.push({n:o.n,up:o.u==='None'?[]:[o.u]})});
+if(a==='pg')return form('Add port group',[['n','Name',''],['l','VLAN ID','0'],['v','Virtual switch',S.vs.map(q=>q.n)]],o=>{if(!o.n)return'Enter a name.';if(pg(o.n))return'This name already exists.';if(!vlan(o.l))return'VLAN ID must be 0 to 4095.';S.pg.push({n:o.n,v:o.v,l:+o.l})});
+if(a==='us')return form('Add user',[['n','User name',''],['r','Role',['Administrator','Read-only','No access']]],o=>{if(!/^[a-z][\w-]*$/i.test(o.n))return'Enter a valid user name.';if(o.n==='root'||S.users.some(u=>u.n===o.n))return'This user already exists.';S.users.push(o)});
+if(a==='vm'){if(S.maint)return msg('Exit maintenance mode first.');return form('New virtual machine',[['n','Name',''],['g','Guest OS',['Linux','Windows','Other']],['ds','Datastore',S.ds.map(d=>d.n)],['cpu','vCPU','1'],['ram','Memory (MB)','512'],['size','Disk (GB)','8'],['disk','Disk type',['Thick lazy zeroed','Thick eager zeroed','Thin']],['net','Network',S.pg.filter(p=>p.n!=='Management Network').map(p=>p.n)],['iso','CD/DVD ISO',['None',...new Set(S.ds.flatMap(d=>d.iso))]]],o=>{
+ if(!o.n)return'Enter a name.';if(S.vm.some(q=>q.n===o.n))return'This name already exists.';for(const k of['cpu','ram','size'])if(!/^[1-9]\d*$/.test(o[k]))return'CPU, memory and disk must be whole numbers above 0.';
+ if(+o.cpu>4)return'This host has 4 CPUs.';if(+o.ram>6144)return'Use 6144 MB or less on this host.';if(o.disk!=='Thin'&&+o.size>ds(o.ds).cap)return'Not enough space for a thick disk.';S.vm.push({...o,iso:o.iso==='None'?'':o.iso,id:S.next++,on:false})})}
+if(!v)return;
+if(a==='pw'){if(!v.on&&S.maint)return msg('Exit maintenance mode first.');v.on=!v.on;done(v.on?'VM powered on.':'VM powered off.')}
+if(a==='os'){if(!v.on)return msg('Power on the VM first.');if(!v.iso)return msg('This VM has no ISO connected. Delete it and create it again with an ISO.');v.os=true;done('Guest OS installed.')}
+if(a==='tl'){if(!v.on||!v.os)return msg('Power on the VM and install the OS first.');v.tools=true;done('VMware Tools installed.')}
+if(a==='fl'){if(!v.on||!v.os)return msg('The guest OS must be running.');v.file=true;done('Test file created in the guest.')}
+if(a==='sn'){if(v.snap)return msg('A snapshot already exists. Delete it first in this lab.');form('Take snapshot',[['n','Name','']],o=>{if(!o.n)return'Enter a name.';v.snap={n:o.n,file:!!v.file,os:!!v.os,tools:!!v.tools}})}
+if(a==='re'){if(!v.snap)return msg('There is no snapshot to restore.');if(v.file&&!v.snap.file&&v.snap.n==='before-change')v.restored=true;v.file=v.snap.file;v.os=v.snap.os;v.tools=v.snap.tools;done('VM returned to the snapshot. Later changes are gone.')}
+if(a==='sd'){if(!v.snap)return msg('There is no snapshot to delete.');v.snap=null;done('Snapshot deleted. The current VM state is kept.')}
+if(a==='rm'){if(v.on)return msg('Power off the VM first.');S.vm=S.vm.filter(q=>q!==v);done('VM deleted.')}}
+
+/* Command line */
+function drawSh(){if(!S.ssh||S.mode!=='static'){$('#pane').innerHTML='<div class="in"><h2>SSH is not available</h2><p>Set the static IP first. Then open <b>Web interface</b>, choose <b>Host</b> and select <b>Enable SSH</b>.</p></div>';return}
+$('#pane').innerHTML=`<div id="sh"><div id="out" tabindex="0" role="log">${esc(log)}</div><form><label for="cmd">[root@${esc(S.host)}:~]</label><input id="cmd" autocomplete="off" spellcheck="false" autocapitalize="off"><button>Run</button></form></div>`;const o=$('#out'),c=$('#cmd');o.scrollTop=o.scrollHeight;c.focus({preventScroll:true});hi=hist.length;
+c.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();hi=Math.max(0,Math.min(hist.length,hi+(e.key==='ArrowUp'?-1:1)));c.value=hist[hi]||''}};
+$('#sh form').onsubmit=e=>{e.preventDefault();const t=c.value.trim();if(!t)return;hist.push(t);if(t==='clear')log='';else{const h=S.host,r=run(t);log+=`[root@${h}:~] ${t}\n${r?r+'\n':''}`}draw()}}
+const HELP=`Supported here:
+esxcli system version get
+esxcli system hostname set --host=NAME
+esxcli system maintenanceMode set --enable true|false
+esxcli network nic list
+esxcli network ip interface ipv4 get
+esxcli network ip interface ipv4 set -i vmk0 -t static -I IP -N MASK
+esxcli network vswitch standard list
+esxcli network vswitch standard add --vswitch-name=NAME
+esxcli network vswitch standard uplink add --uplink-name=NIC --vswitch-name=NAME
+esxcli network vswitch standard portgroup list
+esxcli network vswitch standard portgroup add --portgroup-name=NAME --vswitch-name=NAME
+esxcli network vswitch standard portgroup set --portgroup-name=NAME --vlan-id=ID
+esxcli storage filesystem list
+vim-cmd vmsvc/getallvms
+vim-cmd vmsvc/power.getstate|power.on|power.off|power.shutdown ID
+vmkping IP
+clear`;
+function run(t){const w=(t.replace(/\s#.*$/,'').match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g)||[]).map(x=>x.replace(/["']/g,'')),p=[],o={},al={p:'portgroup-name',v:'vswitch-name',u:'uplink-name',i:'interface-name',t:'type',I:'ipv4',N:'netmask',H:'host',e:'enable'};
+for(let i=0;i<w.length;i++){if(/^--?[a-z]/i.test(w[i])){let[k,...r]=w[i].split('=');k=k.startsWith('--')?k.slice(2):al[k.slice(1)]||k.slice(1);o[k]=r.length?r.join('='):(w[i+1]&&!w[i+1].startsWith('-')?w[++i]:'')}else p.push(w[i])}
+const c=p.join(' '),need=(...k)=>{const m=k.filter(x=>!o[x]);return m.length?'Error: Missing required parameter '+m.map(x=>'--'+x).join(', '):''},E='esxcli network vswitch standard ',P=o['portgroup-name'],V=o['vswitch-name'];let e;
+switch(c){
+case'help':return HELP;
+case'esxcli system version get':return'   Product: VMware ESXi\n   Version: 8 (simulation)';
+case'esxcli system hostname set':if(e=need('host'))return e;if(!/^[a-z0-9-]+$/i.test(o.host))return'Error: invalid host name';S.host=o.host;return'';
+case'esxcli system maintenanceMode set':if(!/^(true|false)$/.test(o.enable||''))return'Error: --enable must be true or false';if(o.enable==='true'&&S.vm.some(v=>v.on))return'Error: power off the running VMs first';S.maint=o.enable==='true';return'';
+case'esxcli network nic list':return'Name    Link Status  Speed\nvmnic0  Up           1000\nvmnic1  Up           1000';
+case'esxcli network ip interface ipv4 get':return`Name  IPv4 Address     IPv4 Netmask     Address Type  Gateway\nvmk0  ${S.ip.padEnd(17)}${S.mask.padEnd(17)}${S.mode.toUpperCase().padEnd(14)}${S.gw}`;
+case'esxcli network ip interface ipv4 set':if(e=need('interface-name','type','ipv4','netmask'))return e;if(o['interface-name']!=='vmk0'||o.type!=='static'||!ipOk(o.ipv4)||!maskOk(o.netmask))return'Error: invalid interface, type, address or mask';S.ip=o.ipv4;S.mask=o.netmask;S.tested=false;return'(On a real host, your SSH session could disconnect.)';
+case E+'list':return S.vs.map(v=>`${v.n}\n   Uplinks: ${v.up.join(', ')}\n   Portgroups: ${S.pg.filter(g=>g.v===v.n).map(g=>g.n).join(', ')}`).join('\n');
+case E+'add':if(e=need('vswitch-name'))return e;if(sw(V))return'Error: this vSwitch already exists';S.vs.push({n:V,up:[]});return'';
+case E+'uplink add':if(e=need('uplink-name','vswitch-name'))return e;if(!sw(V))return'Error: vSwitch not found';if(!freeNic().includes(o['uplink-name']))return'Error: uplink not found or already in use';sw(V).up.push(o['uplink-name']);return'';
+case E+'portgroup list':return'Name                  Virtual Switch  VLAN ID\n'+S.pg.map(g=>g.n.padEnd(22)+g.v.padEnd(16)+g.l).join('\n');
+case E+'portgroup add':if(e=need('portgroup-name','vswitch-name'))return e;if(!sw(V))return'Error: vSwitch not found';if(pg(P))return'Error: this port group already exists';S.pg.push({n:P,v:V,l:0});return'';
+case E+'portgroup set':if(e=need('portgroup-name','vlan-id'))return e;if(!pg(P))return'Error: port group not found';if(!vlan(o['vlan-id']))return'Error: VLAN ID must be 0 to 4095';pg(P).l=+o['vlan-id'];if(P==='PROD')S.cli=true;return'';
+case'esxcli storage filesystem list':return'Volume Name   Type    Size\n'+S.ds.map(d=>d.n.padEnd(14)+'VMFS-6  '+d.cap+' GB').join('\n');
+case'vim-cmd vmsvc/getallvms':return'Vmid  Name          Datastore\n'+S.vm.map(v=>String(v.id).padEnd(6)+v.n.padEnd(14)+v.ds).join('\n')}
+let m=c.match(/^vim-cmd vmsvc\/power\.(getstate|on|off|shutdown) (\d+)$/);
+if(m){const v=S.vm.find(q=>q.id==m[2]),on=m[1]==='on';if(!v)return'Error: VM not found';if(m[1]==='getstate')return v.on?'Powered on':'Powered off';if(m[1]==='shutdown'&&!v.tools)return'Error: VMware Tools is not running';if(on&&S.maint)return'Error: host is in maintenance mode';if(v.on===on)return'Error: the VM is already in this state';v.on=on;return on?'Powering on VM':'Powering off VM'}
+m=c.match(/^vmkping (\S+)$/);if(m)return ipOk(m[1])?([S.gw,S.ip].includes(m[1])?'3 packets transmitted, 3 packets received, 0% packet loss':'3 packets transmitted, 0 packets received, 100% packet loss'):'Error: invalid address';
+return'Error: command not recognised by this simulator. Type "help".'}
+
+/* Quiz: [question, right answer, wrong, wrong, explanation] */
+const Q=[
+["ESXi est un hyperviseur de :","Type 1","Type 2","Type 3","Il s'installe directement sur le matériel."],
+["Quel exemple est un hyperviseur de type 2 ?","VirtualBox","ESXi","Hyper-V","VirtualBox s'exécute sur un système d'exploitation."],
+["Quel outil centralise la gestion de plusieurs hôtes ESXi ?","vCenter Server","DCUI","VMware Tools","L'interface web d'ESXi ne gère qu'un seul hôte."],
+["Quel service correspond au modèle SaaS ?","Microsoft 365","Une VM Amazon EC2","Un serveur physique","Le SaaS fournit une application prête à utiliser."],
+["Dans le modèle IaaS, qui gère le système d'exploitation de la VM ?","Le client","Toujours le fournisseur","Personne","Le fournisseur gère l'infrastructure ; le client gère le système et les applications."],
+["À quoi sert un port VMkernel ?","Au trafic de l'hôte : gestion, vMotion, iSCSI ou NFS","À connecter uniquement les VM","À stocker les fichiers ISO","Les VM se connectent à un groupe de ports."],
+["Qu'est-ce qu'un vmnic ?","Une carte réseau physique de l'hôte","Un disque virtuel","Un utilisateur","Il sert de liaison montante au vSwitch."],
+["Quel VLAN ID laisse passer tous les VLAN vers la VM ?","4095","0","1","0 signifie que le vSwitch n'ajoute pas d'étiquette."],
+["Quel système de fichiers ESXi utilise-t-il sur un stockage en mode bloc ?","VMFS","NTFS","NFS","NFS est un partage de fichiers réseau."],
+["Un disque dynamique (thin) occupe :","L'espace au fur et à mesure des écritures","Toute sa capacité dès la création","Aucun espace, même après des écritures","Il faut donc surveiller l'espace libre."],
+["Quel fichier contient la configuration d'une VM ?",".vmx",".vmdk",".iso","Le fichier .vmdk correspond au disque virtuel."],
+["Un instantané remplace-t-il une sauvegarde ?","Non, il dépend du disque d'origine","Oui, toujours","Oui, si la VM est arrêtée","Une sauvegarde est une copie indépendante."],
+["Que se passe-t-il si l'on supprime un instantané ?","L'état actuel de la VM est conservé","La VM revient à l'ancien état","La VM est supprimée","Revenir à l'ancien état se fait par une restauration."],
+["Que fait vSphere HA après la panne d'un hôte ?","Il redémarre les VM sur un autre hôte","Il évite toute interruption","Il supprime les VM","Il y a une courte interruption."],
+["Quelle fonction maintient une copie active de la VM ?","Fault Tolerance","DRS","Storage vMotion","FT assure la continuité si un hôte tombe en panne."],
+["Que fait vMotion ?","Il déplace une VM en marche vers un autre hôte","Il sauvegarde une VM","Il crée un VLAN","Storage vMotion déplace les disques."],
+["Quel est le rôle de DRS ?","Équilibrer la charge entre les hôtes","Attribuer les adresses IP","Installer les systèmes invités","DRS s'appuie sur vMotion."],
+["12 VM de 8 Go de RAM nécessitent au total :","96 Go","20 Go","128 Go","12 × 8 = 96 Go, sans surallocation."],
+["Quelle touche ouvre la configuration dans la console locale ESXi ?","F2","F5","F10","Il faut ensuite se connecter en root."],
+["Une VM n'a pas de réseau. Que vérifier en premier ?","La connexion de sa carte et son groupe de ports","La taille de son fichier ISO","Le mot de passe root","Vérifiez ensuite l'IP, le VLAN et la liaison montante."]];
+let q=null;const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function drawQ(){let h;
+if(!q)h='<h2>Quiz en français</h2><p>20 questions dans un ordre aléatoire, avec une explication après chaque réponse.</p><button class="p" data-q="start">Commencer</button>';
+else if(q.i>=q.l.length)h=`<h2>Résultat : ${q.s}/${q.l.length}</h2>${q.bad.length?'<p>À revoir :</p><ul>'+q.bad.map(x=>`<li><b>${esc(x[0])}</b><br>${esc(x[1])}. ${esc(x[4])}</li>`).join('')+'</ul>':'<p>Toutes les réponses sont justes.</p>'}<button class="p" data-q="start">Recommencer</button>`;
+else{const x=q.l[q.i];q.o=q.o||shuf([x[1],x[2],x[3]]);h=`<p>Question ${q.i+1}/${q.l.length}. Score : ${q.s}</p><h2>${esc(x[0])}</h2>${q.o.map((t,i)=>`<button class="opt ${q.a!=null?(t===x[1]?'g':i===q.a?'r':''):''}" data-q="${i}" ${q.a!=null?'disabled':''}>${esc(t)}</button>`).join('')}${q.a!=null?`<p><b>${q.o[q.a]===x[1]?'Bonne réponse.':'Mauvaise réponse. Réponse correcte : '+esc(x[1])+'.'}</b> ${esc(x[4])}</p><button class="p" data-q="next">Suivant</button>`:''}`}
+$('#pane').innerHTML=`<div class="in" lang="fr">${h}</div>`}
+function qclick(b){const k=b.dataset.q;if(k==null)return;
+if(k==='start')q={l:shuf(Q),i:0,s:0,a:null,bad:[],o:null};
+else if(k==='next'){q.i++;q.a=null;q.o=null}
+else{const x=q.l[q.i];q.a=+k;if(q.o[q.a]===x[1])q.s++;else q.bad.push(x)}
+drawQ();$('#pane [data-q=next]')?.focus()}
+
+/* Exam mode and reset */
+function reset(){S=fresh();dc={s:'home',i:0,t:null};log=WELCOME;hist=[];hints={};hv='host';tab='dcui'}
+function ask(t,y,cb){const d=$('#dlg');d.innerHTML=`<h2>${t}</h2><div class="bar"><button class="p" id="yy">${y}</button><button id="nn">Cancel</button></div>`;d.showModal();$('#yy').onclick=()=>{d.close();cb()};$('#nn').onclick=()=>d.close()}
+function endEx(){if(exam)clearInterval(exam.h);exam=null;$('#tm').textContent='';$('#ex').textContent='Start exam mode (60 min)'}
+function finish(){const n=M.filter(m=>m[2]()).length,u=Math.min(60,Math.ceil((Date.now()-exam.t)/6e4));endEx();if($('#dlg').open)$('#dlg').close();draw();msg(`Exam finished: ${n}/${M.length} exercises in ${u} min.`,n===M.length)}
+$('#rs').onclick=()=>ask('Erase your simulator progress and start again?','Reset lab',()=>{reset();endEx();draw();msg('Lab reset.',1)});
+$('#ex').onclick=()=>exam?ask('Finish the exam now?','Finish',finish):ask('Start the exam? This erases current progress and hides the hints.','Start',()=>{reset();exam={t:Date.now()};
+const f=()=>{const r=36e5-(Date.now()-exam.t);if(r<=0)return finish();$('#tm').textContent='Time left '+Math.floor(r/6e4)+':'+String(Math.floor(r/1e3)%60).padStart(2,'0')};
+exam.h=setInterval(f,1000);f();$('#ex').textContent='Finish exam';draw();msg('')});
+draw();
+
+</script></body></html>
